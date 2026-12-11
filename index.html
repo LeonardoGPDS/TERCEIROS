@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -153,7 +154,7 @@ input:focus-visible{
   min-width:220px
 }
 
-/* EXCLUSÃO DE EMPRESAS */
+/* EMPRESAS CONSIDERADAS NO CÁLCULO */
 
 .exclusion-card{
   background:#fff;
@@ -181,6 +182,12 @@ input:focus-visible{
   font-size:10px;
   color:var(--muted);
   margin-top:4px
+}
+
+.exclusion-actions{
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap
 }
 
 .exclusion-toggle{
@@ -227,14 +234,14 @@ input:focus-visible{
 }
 
 .company-check:has(input:checked){
-  background:#fff1f0;
-  border-color:#efb4b0;
-  color:#b42318
+  background:#eaf6e2;
+  border-color:#a7d58a;
+  color:#315f16
 }
 
 .exclusion-summary{
   font-size:10px;
-  color:#b42318;
+  color:var(--green-dark);
   font-weight:700;
   margin-top:12px
 }
@@ -406,69 +413,39 @@ td.num,th.num{text-align:right}
 
   </section>
 
-  <!-- NOVO: EMPRESAS QUE PODEM SER RETIRADAS DO CÁLCULO -->
+  <!-- EMPRESAS CONSIDERADAS NO CÁLCULO -->
 
   <section class="exclusion-card">
 
     <div class="exclusion-header">
       <div>
-        <div class="exclusion-title">Desconsiderar empresas no cálculo</div>
+        <div class="exclusion-title">Empresas consideradas no cálculo</div>
         <div class="exclusion-description">
-          Selecione as empresas que não devem participar dos indicadores.
+          Marque as empresas que devem participar dos indicadores.
         </div>
       </div>
 
-      <button class="exclusion-toggle" id="toggleExclusion">
-        Ocultar opções
-      </button>
+      <div class="exclusion-actions">
+        <button class="exclusion-toggle" id="selectAllCompanies">
+          Selecionar todas
+        </button>
+
+        <button class="exclusion-toggle" id="clearCompanies">
+          Limpar seleção
+        </button>
+
+        <button class="exclusion-toggle" id="toggleExclusion">
+          Ocultar opções
+        </button>
+      </div>
     </div>
 
     <div class="exclusion-options" id="exclusionOptions">
-
-      <label class="company-check">
-        <input type="checkbox" class="exclude-company" value="THERMOPLUS">
-        Thermoplus
-      </label>
-
-      <label class="company-check">
-        <input type="checkbox" class="exclude-company" value="SAPORE">
-        Sapore
-      </label>
-
-      <label class="company-check">
-        <input type="checkbox" class="exclude-company" value="FUNCIONAL ELETRIK">
-        Funcional Eletrik
-      </label>
-
-      <label class="company-check">
-        <input type="checkbox" class="exclude-company" value="SINDICATO">
-        Sindicato
-      </label>
-
-      <label class="company-check">
-        <input type="checkbox" class="exclude-company" value="ROTA">
-        Rota
-      </label>
-
-      <label class="company-check">
-        <input type="checkbox" class="exclude-company" value="LUBRIN">
-        Lubrin
-      </label>
-
-      <label class="company-check">
-        <input type="checkbox" class="exclude-company" value="FM2C">
-        FM2C
-      </label>
-
-      <label class="company-check">
-        <input type="checkbox" class="exclude-company" value="CBO">
-        CBO
-      </label>
-
+      <div class="muted">Carregando empresas...</div>
     </div>
 
     <div class="exclusion-summary" id="exclusionSummary">
-      Nenhuma empresa desconsiderada.
+      Aguardando empresas...
     </div>
 
   </section>
@@ -769,7 +746,7 @@ function parseWorkbook(data){
   return rows;
 }
 
-// FILTRO DE EMPRESAS
+// FILTRO INDIVIDUAL DE EMPRESAS
 
 function fillCompanyFilter(){
 
@@ -791,65 +768,82 @@ function fillCompanyFilter(){
   }
 }
 
-// NOVA FUNÇÃO: IDENTIFICA AS EMPRESAS MARCADAS PARA EXCLUSÃO
+// EMPRESAS CONSIDERADAS NO CÁLCULO
 
-function getExcludedCompanies(){
+function fillCompanySelection(){
 
-  return [...document.querySelectorAll(".exclude-company:checked")]
-    .map(input=>norm(input.value));
+  const companies=[
+    ...new Set(allRows.map(r=>r.company))
+  ].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+
+  $("exclusionOptions").innerHTML=companies.map(company=>`
+
+    <label class="company-check">
+      <input
+        type="checkbox"
+        class="include-company"
+        checked
+        value="${esc(company)}">
+      ${esc(company)}
+    </label>
+
+  `).join("");
+
+  document.querySelectorAll(".include-company").forEach(input=>{
+
+    input.addEventListener("change",()=>{
+
+      updateCompanySummary();
+
+      render();
+
+    });
+
+  });
+
+  updateCompanySummary();
 
 }
 
-// NOVA FUNÇÃO: VERIFICA SE A EMPRESA FOI DESCONSIDERADA
+// RETORNA AS EMPRESAS SELECIONADAS
 
-function isCompanyExcluded(company){
+function getSelectedCompanies(){
 
-  const excluded=getExcludedCompanies();
-  const companyName=norm(company);
-
-  return excluded.some(name=>
-    companyName===name ||
-    companyName.includes(name)
-  );
+  return [...document.querySelectorAll(".include-company:checked")]
+    .map(input=>input.value);
 
 }
 
-// ATUALIZA O TEXTO DAS EMPRESAS EXCLUÍDAS
+// ATUALIZA O RESUMO DA SELEÇÃO
 
-function updateExclusionSummary(){
+function updateCompanySummary(){
 
-  const excluded=getExcludedCompanies();
+  const selected=getSelectedCompanies();
 
-  if(excluded.length===0){
-
-    $("exclusionSummary").textContent=
-      "Nenhuma empresa desconsiderada.";
-
-    return;
-  }
-
-  const labels=[...document.querySelectorAll(".exclude-company:checked")]
-    .map(input=>input.parentElement.textContent.trim());
+  const total=document.querySelectorAll(".include-company").length;
 
   $("exclusionSummary").textContent=
-    `${excluded.length} empresa(s) desconsiderada(s): ${labels.join(", ")}`;
+    `${selected.length} de ${total} empresas selecionadas para o cálculo.`;
 
 }
 
-// FILTRO GERAL: EMPRESA + SITUAÇÃO + EXCLUSÕES
+// FILTRO GERAL: EMPRESA + SITUAÇÃO + EMPRESAS SELECIONADAS
 
 function getFiltered(){
 
   const company=$("companyFilter").value;
+
   const activeOnly=$("statusFilter").value==="S";
+
+  const selected=getSelectedCompanies();
 
   return allRows.filter(r=>
 
+    selected.includes(r.company) &&
+
     (!company || r.company===company) &&
 
-    (!activeOnly || isActive(r.situation)) &&
-
-    !isCompanyExcluded(r.company)
+    (!activeOnly || isActive(r.situation))
 
   );
 
@@ -1205,7 +1199,8 @@ async function loadOnline(){
 
     fillCompanyFilter();
 
-    updateExclusionSummary();
+    // TODAS AS EMPRESAS COMEÇAM SELECIONADAS
+    fillCompanySelection();
 
     render();
 
@@ -1234,21 +1229,35 @@ $("employeeSearch").addEventListener("input",()=>{
   renderEmployees(getFiltered());
 });
 
-// NOVO: AO MARCAR OU DESMARCAR UMA EMPRESA, RECALCULA TODO O PAINEL
+// SELECIONAR TODAS AS EMPRESAS
 
-document.querySelectorAll(".exclude-company").forEach(input=>{
+$("selectAllCompanies").addEventListener("click",()=>{
 
-  input.addEventListener("change",()=>{
-
-    updateExclusionSummary();
-
-    render();
-
+  document.querySelectorAll(".include-company").forEach(input=>{
+    input.checked=true;
   });
+
+  updateCompanySummary();
+
+  render();
 
 });
 
-// MOSTRAR / OCULTAR OPÇÕES DE EXCLUSÃO
+// LIMPAR SELEÇÃO
+
+$("clearCompanies").addEventListener("click",()=>{
+
+  document.querySelectorAll(".include-company").forEach(input=>{
+    input.checked=false;
+  });
+
+  updateCompanySummary();
+
+  render();
+
+});
+
+// MOSTRAR / OCULTAR OPÇÕES
 
 $("toggleExclusion").addEventListener("click",()=>{
 
