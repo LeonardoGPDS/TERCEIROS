@@ -12,6 +12,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
 
 <style>
 :root{
@@ -144,7 +145,8 @@ input:focus-visible{
   letter-spacing:.04em
 }
 
-.filters select{
+.filters select,
+.employee-tools select{
   background:#fff;
   border:1px solid var(--line);
   border-radius:9px;
@@ -306,8 +308,19 @@ input:focus-visible{
 .search{
   border:1px solid var(--line);
   border-radius:8px;
-  padding:9px 11px;
+  padding:10px 11px;
   font:12px Inter;
+  min-width:220px
+}
+
+.employee-tools{
+  display:flex;
+  gap:10px;
+  align-items:flex-end;
+  flex-wrap:wrap
+}
+
+.employee-tools .filter-field{
   min-width:220px
 }
 
@@ -351,6 +364,10 @@ td.num,th.num{text-align:right}
   .kpi-value{font-size:24px}
   .chart-card,.table-card{padding:14px}
   .chart-wrap{height:250px}
+  .employee-tools{width:100%}
+  .employee-tools .filter-field,
+  .employee-tools select,
+  .employee-tools .search{width:100%;min-width:0}
 }
 </style>
 </head>
@@ -394,10 +411,12 @@ td.num,th.num{text-align:right}
 
   <div class="notice" id="notice"></div>
 
-  <section class="filters" aria-label="Filtros do painel">
+  <!-- FILTROS DOS INDICADORES GERAIS -->
+
+  <section class="filters" aria-label="Filtros dos indicadores">
 
     <div class="filter-field">
-      <label for="companyFilter">Empresa</label>
+      <label for="companyFilter">Empresa dos indicadores</label>
       <select id="companyFilter">
         <option value="">Todas as empresas</option>
       </select>
@@ -421,7 +440,7 @@ td.num,th.num{text-align:right}
       <div>
         <div class="exclusion-title">Empresas consideradas no cálculo</div>
         <div class="exclusion-description">
-          Marque as empresas que devem participar dos indicadores.
+          Marque as empresas que devem participar dos indicadores gerais.
         </div>
       </div>
 
@@ -575,22 +594,35 @@ td.num,th.num{text-align:right}
 
   </section>
 
+  <!-- CONSULTA INDEPENDENTE DE COLABORADORES -->
+
   <section class="table-card">
 
     <div class="table-head">
       <div>
         <h2 class="card-title">Consulta por colaborador</h2>
         <p class="card-sub" style="margin:4px 0 0">
+          Consulta independente dos indicadores gerais. É possível visualizar qualquer empresa.
           A classificação é calculada pela pontuação total.
-          A coluna “Engajado?” da planilha não é utilizada.
         </p>
       </div>
 
-      <input
-        class="search"
-        id="employeeSearch"
-        placeholder="Pesquisar colaborador, função ou empresa..."
-        aria-label="Pesquisar colaborador, função ou empresa">
+      <div class="employee-tools">
+
+        <div class="filter-field">
+          <label for="employeeCompanyFilter">Empresa para consulta</label>
+          <select id="employeeCompanyFilter">
+            <option value="">Todas as empresas</option>
+          </select>
+        </div>
+
+        <input
+          class="search"
+          id="employeeSearch"
+          placeholder="Pesquisar colaborador ou função..."
+          aria-label="Pesquisar colaborador ou função">
+
+      </div>
     </div>
 
     <div class="table-scroll">
@@ -630,9 +662,25 @@ td.num,th.num{text-align:right}
 
 <script>
 
+// REGISTRO DO PLUGIN DE RÓTULOS DOS GRÁFICOS
+Chart.register(ChartDataLabels);
+
 // ARQUIVO EXCEL
 const FILE_NAME = "./BASE ENGAJAMENTO TERCEIROS.xlsx";
 const SCORE_COL = "PONTUAÇÃO TOTAL";
+
+// EMPRESAS MARCADAS POR PADRÃO
+const DEFAULT_COMPANIES = [
+  "THERMOPLUS",
+  "SAPORE",
+  "FUNCIONAL",
+  "ELETRIK",
+  "SINDICATO",
+  "ROTA",
+  "LUBRIN",
+  "FM2C",
+  "CBO"
+];
 
 let allRows = [];
 let companyChart = null;
@@ -696,6 +744,18 @@ function isActive(v){
   return ["s","sim","ativo","active","yes","1"].includes(norm(v));
 }
 
+// IDENTIFICA AS EMPRESAS PADRÃO
+function isDefaultCompany(company){
+
+  const companyName=norm(company);
+
+  return DEFAULT_COMPANIES.some(defaultName=>
+    companyName===norm(defaultName) ||
+    companyName.includes(norm(defaultName))
+  );
+
+}
+
 // LEITURA DO EXCEL
 
 function parseWorkbook(data){
@@ -746,7 +806,7 @@ function parseWorkbook(data){
   return rows;
 }
 
-// FILTRO INDIVIDUAL DE EMPRESAS
+// FILTRO DE EMPRESAS DOS INDICADORES GERAIS
 
 function fillCompanyFilter(){
 
@@ -768,6 +828,29 @@ function fillCompanyFilter(){
   }
 }
 
+// FILTRO INDEPENDENTE DA CONSULTA DE COLABORADORES
+
+function fillEmployeeCompanyFilter(){
+
+  const sel=$("employeeCompanyFilter");
+  const current=sel.value;
+
+  const companies=[
+    ...new Set(allRows.map(r=>r.company))
+  ].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+
+  sel.innerHTML=
+    '<option value="">Todas as empresas</option>'+
+    companies.map(c=>
+      `<option value="${esc(c)}">${esc(c)}</option>`
+    ).join("");
+
+  if(companies.includes(current)){
+    sel.value=current;
+  }
+
+}
+
 // EMPRESAS CONSIDERADAS NO CÁLCULO
 
 function fillCompanySelection(){
@@ -782,7 +865,7 @@ function fillCompanySelection(){
       <input
         type="checkbox"
         class="include-company"
-        checked
+        ${isDefaultCompany(company)?"checked":""}
         value="${esc(company)}">
       ${esc(company)}
     </label>
@@ -857,7 +940,7 @@ function destroyCharts(){
 
 }
 
-// RENDERIZAÇÃO DO PAINEL
+// RENDERIZAÇÃO DO PAINEL GERAL
 
 function render(){
 
@@ -967,6 +1050,8 @@ function render(){
 
   destroyCharts();
 
+  // GRÁFICO 1: ENGAJAMENTO POR EMPRESA
+
   companyChart=new Chart($("companyChart"),{
 
     type:"bar",
@@ -988,8 +1073,30 @@ function render(){
       maintainAspectRatio:false,
       indexAxis:"x",
 
+      layout:{
+        padding:{
+          top:22,
+          right:10
+        }
+      },
+
       plugins:{
         legend:{display:false},
+
+        datalabels:{
+          display:true,
+          anchor:"end",
+          align:"end",
+          offset:3,
+          clamp:true,
+          clip:false,
+          color:"#172554",
+          font:{
+            weight:"800",
+            size:10
+          },
+          formatter:value=>pct(value)
+        },
 
         tooltip:{
           callbacks:{
@@ -1025,6 +1132,8 @@ function render(){
 
   });
 
+  // GRÁFICO 2: SITUAÇÃO DA PONTUAÇÃO
+
   statusChart=new Chart($("statusChart"),{
 
     type:"doughnut",
@@ -1046,7 +1155,7 @@ function render(){
     options:{
       responsive:true,
       maintainAspectRatio:false,
-      cutout:"67%",
+      cutout:"60%",
 
       plugins:{
         legend:{
@@ -1057,11 +1166,40 @@ function render(){
             padding:18,
             font:{size:11}
           }
+        },
+
+        datalabels:{
+          display:context=>context.dataset.data[context.dataIndex]>0,
+          color:"#ffffff",
+          textAlign:"center",
+          anchor:"center",
+          align:"center",
+          font:{
+            weight:"800",
+            size:11
+          },
+
+          formatter:(value,context)=>{
+
+            const values=context.dataset.data;
+
+            const total=values.reduce((a,b)=>a+b,0);
+
+            const percentage=total?(value/total*100):0;
+
+            return [
+              value.toLocaleString("pt-BR"),
+              `${percentage.toFixed(1).replace(".",",")}%`
+            ];
+
+          }
         }
       }
     }
 
   });
+
+  // GRÁFICO 3: QUANTIDADE POR TIPO DE ENGAJAMENTO
 
   itemChart=new Chart($("itemChart"),{
 
@@ -1084,13 +1222,35 @@ function render(){
       responsive:true,
       maintainAspectRatio:false,
 
+      layout:{
+        padding:{
+          right:35
+        }
+      },
+
       plugins:{
-        legend:{display:false}
+        legend:{display:false},
+
+        datalabels:{
+          display:true,
+          anchor:"end",
+          align:"right",
+          offset:5,
+          clamp:true,
+          clip:false,
+          color:"#172554",
+          font:{
+            weight:"800",
+            size:10
+          },
+          formatter:value=>value.toLocaleString("pt-BR")
+        }
       },
 
       scales:{
         x:{
           beginAtZero:true,
+          grace:"12%",
           ticks:{precision:0},
           grid:{color:"#edf1f5"}
         },
@@ -1104,22 +1264,29 @@ function render(){
 
   });
 
-  renderEmployees(rows);
+  // A TABELA DE COLABORADORES É INDEPENDENTE
+  renderEmployees();
 
 }
 
-// CONSULTA POR COLABORADOR
+// CONSULTA INDEPENDENTE POR COLABORADOR
 
-function renderEmployees(rows){
+function renderEmployees(){
 
   const q=norm($("employeeSearch").value);
 
-  const filtered=rows.filter(r=>
+  const selectedCompany=$("employeeCompanyFilter").value;
 
-    !q ||
-    norm(r.name).includes(q) ||
-    norm(r.company).includes(q) ||
-    norm(r.role).includes(q)
+  const filtered=allRows.filter(r=>
+
+    (!selectedCompany || r.company===selectedCompany) &&
+
+    (
+      !q ||
+      norm(r.name).includes(q) ||
+      norm(r.company).includes(q) ||
+      norm(r.role).includes(q)
+    )
 
   ).sort((a,b)=>
 
@@ -1199,7 +1366,8 @@ async function loadOnline(){
 
     fillCompanyFilter();
 
-    // TODAS AS EMPRESAS COMEÇAM SELECIONADAS
+    fillEmployeeCompanyFilter();
+
     fillCompanySelection();
 
     render();
@@ -1221,15 +1389,19 @@ async function loadOnline(){
 
 $("reloadBtn").addEventListener("click",loadOnline);
 
+// FILTROS DOS INDICADORES GERAIS
+
 $("companyFilter").addEventListener("change",render);
 
 $("statusFilter").addEventListener("change",render);
 
-$("employeeSearch").addEventListener("input",()=>{
-  renderEmployees(getFiltered());
-});
+// FILTROS INDEPENDENTES DA CONSULTA
 
-// SELECIONAR TODAS AS EMPRESAS
+$("employeeCompanyFilter").addEventListener("change",renderEmployees);
+
+$("employeeSearch").addEventListener("input",renderEmployees);
+
+// SELECIONAR TODAS AS EMPRESAS PARA O CÁLCULO
 
 $("selectAllCompanies").addEventListener("click",()=>{
 
@@ -1243,7 +1415,7 @@ $("selectAllCompanies").addEventListener("click",()=>{
 
 });
 
-// LIMPAR SELEÇÃO
+// LIMPAR SELEÇÃO DO CÁLCULO
 
 $("clearCompanies").addEventListener("click",()=>{
 
